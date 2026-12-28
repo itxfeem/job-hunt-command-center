@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Hunt Command Center — offline application tracker</title>
+<meta name="description" content="Offline vanilla-JS job tracker for remote/freelance roles: kanban board, ATS keyword checker, PKT evening/night fit scorer, follow-up planner and honest cover-letter openers. Data stays in your browser.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand"><span aria-hidden="true">🎯</span><div><strong>Job Hunt Command Center</strong><small>Remote-first · evening/night PKT · fully offline</small></div></div>
+    <div class="top-actions">
+      <button id="themeToggle" class="btn ghost" type="button" aria-label="Toggle dark mode">🌙 Dark</button>
+      <button id="loadSample" class="btn ghost" type="button">Load sample data</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section class="hero" aria-labelledby="hero-h">
+    <h1 id="hero-h">Run your whole job hunt from one page.</h1>
+    <p>Track applications on a kanban board, check your CV against a job description, score how well a role fits a remote evening/night schedule in Pakistan time, and never miss a follow-up. Everything is stored only in <strong>your browser</strong> (localStorage) — no account, no server, works offline.</p>
+    <div class="stats" id="stats" aria-live="polite"></div>
+  </section>
+
+  <nav class="tabs" aria-label="Tools">
+    <button type="button" class="tab active" data-tab="tracker" aria-pressed="true">📋 Tracker</button>
+    <button type="button" class="tab" data-tab="ats" aria-pressed="false">🔎 ATS Checker</button>
+    <button type="button" class="tab" data-tab="fit" aria-pressed="false">🌙 Fit Scorer</button>
+    <button type="button" class="tab" data-tab="follow" aria-pressed="false">⏰ Follow-ups <span id="followBadge" class="badge" hidden></span></button>
+    <button type="button" class="tab" data-tab="cover" aria-pressed="false">✉️ Cover Opener</button>
+    <button type="button" class="tab" data-tab="data" aria-pressed="false">💾 Export / Import</button>
+  </nav>
+
+  <!-- TRACKER -->
+  <section id="panel-tracker" class="panel" aria-labelledby="tracker-h">
+    <h2 id="tracker-h" class="sr-only">Application tracker</h2>
+    <div class="grid-2">
+      <form id="appForm" class="card" novalidate>
+        <h3 id="formTitle">Add an application</h3>
+        <input type="hidden" id="f-id">
+        <label>Job title *<input id="f-title" required placeholder="e.g. Remote Customer Support Representative" autocomplete="off"></label>
+        <label>Company *<input id="f-company" required placeholder="e.g. Acme Support" autocomplete="off"></label>
+        <div class="row">
+          <label>Stage
+            <select id="f-stage"><option value="saved">Saved</option><option value="applied">Applied</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select>
+          </label>
+          <label>Work mode
+            <select id="f-workMode"><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">Onsite</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Salary (PKR/month)<input id="f-salaryPKR" type="number" min="0" step="1000" placeholder="120000"></label>
+          <label>Location<input id="f-location" placeholder="Remote / Lahore" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <label>Shift start (PKT hour 0–23)<input id="f-shiftStart" type="number" min="0" max="23" placeholder="18 = 6pm"></label>
+          <label>Shift end (PKT hour 0–23)<input id="f-shiftEnd" type="number" min="0" max="23" placeholder="2 = 2am"></label>
+        </div>
+        <div class="row">
+          <label>Applied date<input id="f-appliedDate" type="date"></label>
+          <label>Follow-up date<input id="f-followUpDate" type="date"></label>
+        </div>
+        <label>Job link<input id="f-url" type="url" placeholder="https://…" autocomplete="off"></label>
+        <label>Source<input id="f-source" placeholder="e.g. LinkedIn, Rozee, referral" autocomplete="off"></label>
+        <label>Notes<textarea id="f-notes" rows="2" placeholder="Recruiter name, salary discussed, next step…"></textarea></label>
+        <p class="error" id="formError" role="alert" hidden></p>
+        <div class="row btns">
+          <button class="btn primary" type="submit" id="saveBtn">Add application</button>
+          <button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel edit</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <h3>Find &amp; view</h3>
+        <label>Search<input id="search" type="search" placeholder="Title, company, location, notes…" autocomplete="off"></label>
+        <div class="row">
+          <label>Stage filter
+            <select id="filterStage"><option value="all">All stages</option><option value="saved">Saved</option><option value="applied">Applied</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Rejected</option></select>
+          </label>
+          <label>Mode filter
+            <select id="filterMode"><option value="all">All modes</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">Onsite</option></select>
+          </label>
+        </div>
+        <div class="row btns" role="group" aria-label="View mode">
+          <button type="button" class="btn primary" id="viewKanban" aria-pressed="true">Kanban board</button>
+          <button type="button" class="btn ghost" id="viewList" aria-pressed="false">List view</button>
+        </div>
+        <label>Your target salary (PKR/month) — used by fit scores
+          <input id="targetSalary" type="number" min="0" step="5000" value="120000">
+        </label>
+        <p class="hint">Fit scores prefer fully remote roles with evening/night PKT shifts and free mornings (e.g. for university or a day job). Change the target and every score updates.</p>
+        <p class="hint" id="countLine" aria-live="polite"></p>
+      </div>
+    </div>
+    <div id="board" class="board" aria-live="polite"></div>
+    <div id="listView" hidden></div>
+    <p id="emptyState" class="empty" hidden>No applications yet. Add your first one above, or load the clearly-labelled sample data to explore.</p>
+  </section>
+
+  <!-- ATS -->
+  <section id="panel-ats" class="panel" hidden aria-labelledby="ats-h">
+    <div class="card">
+      <h2 id="ats-h">ATS keyword checker</h2>
+      <p class="hint">Paste your CV text and a job description. This runs a transparent local keyword heuristic — it is <strong>not</strong> any employer's real ATS, and a high score never guarantees an interview. Only add missing keywords you can honestly back up.</p>
+      <div class="grid-2">
+        <label>Your CV text<textarea id="atsCv" rows="12" placeholder="Paste your CV / resume text here…"></textarea></label>
+        <label>Job description<textarea id="atsJob" rows="12" placeholder="Paste the full job description here…"></textarea></label>
+      </div>
+      <div class="row btns">
+        <button class="btn primary" type="button" id="atsRun">Check match</button>
+        <button class="btn ghost" type="button" id="atsSample">Try with sample text</button>
+      </div>
+      <div id="atsResult" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- FIT -->
+  <section id="panel-fit" class="panel" hidden aria-labelledby="fit-h">
+    <div class="card">
+      <h2 id="fit-h">Salary &amp; shift fit scorer</h2>
+      <p class="hint">Score any role out of 100: salary vs your target (40), remote-first work mode (25), and evening/night PKT timing with free mornings (35).</p>
+      <div class="grid-2">
+        <div>
+          <label>Offered salary (PKR/month)<input id="fitSalary" type="number" min="0" step="1000" value="110000"></label>
+          <label>Your target (PKR/month)<input id="fitTarget" type="number" min="0" step="5000" value="120000"></label>
+          <label>Work mode<select id="fitMode"><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">Onsite</option></select></label>
+          <div class="row">
+            <label>Shift start (PKT 0–23)<input id="fitStart" type="number" min="0" max="23" value="18"></label>
+            <label>Shift end (PKT 0–23)<input id="fitEnd" type="number" min="0" max="23" value="2"></label>
+          </div>
+          <button class="btn primary" type="button" id="fitRun">Score this role</button>
+        </div>
+        <div id="fitResult" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOLLOW-UPS -->
+  <section id="panel-follow" class="panel" hidden aria-labelledby="follow-h">
+    <div class="card">
+      <h2 id="follow-h">Follow-up reminder planner</h2>
+      <p class="hint">Uses each application's follow-up date; applied roles without one get a suggested date 7 days after applying. Copy a polite message, send it yourself, then mark it done.</p>
+      <div id="followList" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- COVER -->
+  <section id="panel-cover" class="panel" hidden aria-labelledby="cover-h">
+    <div class="card">
+      <h2 id="cover-h">Honest cover-letter opener</h2>
+      <p class="hint">Built <strong>only</strong> from what you type — no invented experience, degrees, or results. Empty fields stay as [brackets] so you can see exactly what to fill in.</p>
+      <div class="grid-2">
+        <div>
+          <label>Your name<input id="c-name" placeholder="e.g. Faheem" autocomplete="name"></label>
+          <label>Role title<input id="c-role" placeholder="e.g. Customer Support Representative"></label>
+          <label>Company<input id="c-company" placeholder="e.g. Acme Support"></label>
+          <label>Your most relevant real skill<input id="c-skill" placeholder="e.g. English live-chat customer support"></label>
+          <label>One honest proof point<input id="c-proof" placeholder="e.g. I built and published my own web apps; GitHub link attached"></label>
+          <label>Availability<input id="c-availability" placeholder="e.g. evenings and nights, 6pm–2am"></label>
+          <button class="btn primary" type="button" id="coverRun">Generate opener</button>
+        </div>
+        <div>
+          <label>Generated opener<textarea id="coverOut" rows="10" readonly placeholder="Your opener will appear here…"></textarea></label>
+          <button class="btn ghost" type="button" id="coverCopy">Copy to clipboard</button>
+          <span id="coverCopied" class="hint" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section id="panel-data" class="panel" hidden aria-labelledby="data-h">
+    <div class="card">
+      <h2 id="data-h">Export / import</h2>
+      <p class="hint">Your data lives in this browser's localStorage. Export regularly as a backup, or move it to another device/browser.</p>
+      <div class="row btns">
+        <button class="btn primary" type="button" id="exportJson">⬇ Export JSON</button>
+        <button class="btn primary" type="button" id="exportCsv">⬇ Export CSV</button>
+        <label class="btn ghost file-btn">⬆ Import JSON/CSV<input id="importFile" type="file" accept=".json,.csv,application/json,text/csv" hidden></label>
+        <button class="btn danger" type="button" id="clearAll">Delete all data</button>
+      </div>
+      <p class="hint" id="dataMsg" aria-live="polite"></p>
+      <p class="hint">Import replaces the current list after validation — export first if you want to keep it. Invalid rows are reported, not silently dropped.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <p>Built by Faheem · Vanilla HTML/CSS/JS · No tracking, no accounts, no server — your applications never leave this browser.</p>
+</footer>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
